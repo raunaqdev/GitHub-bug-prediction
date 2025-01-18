@@ -1,0 +1,15 @@
+pandas
+pyspark
+pymongo
+nltk
+ipykernel
+matplotlib
+seaborn
+numpy
+wordcloud
+emoji
+scikit-learn
+beautifulsoup4
+typer
+loguru
+tqdm
