@@ -1,229 +1,112 @@
-# ADSC 3910 Project - GROUP 2
+# GitHub Issue Classification: Bug, Feature or Question?
 
-## Project Overview
+An end-to-end NLP pipeline that classifies GitHub issues as **bugs, feature requests or questions** from their title and body text. Data is stored and profiled in MongoDB Atlas, explored with PySpark, cleaned with NLTK, and modelled with scikit-learn and BERT.
 
-Welcome to the repository for Group 2's Project in **ADSC 3910**. This repository will serve as the central hub for our project development, collaboration, and code management. 
+Built as a team project for ADSC 3910 (Integrated Practice) at Thompson Rivers University, Fall 2024, by **Raunaq Dev, Shivani Tyagi and Himanshu Borse**.
 
-## Table of Contents
+![Precision and recall by class](assets/precision_recall_by_class.svg)
 
-1. [Project Overview](#project-overview)
-2. [Introduction](#introduction)
-3. [Directory Structure](#directory-structure)
-4. [Getting Started](#getting-started)
-5. [Usage](#usage)
+## Key findings
 
-## PROJECT TITLE : <I>GitHub Bug Prediction Project Proposal</I>
+- **72.6% accuracy** for TF-IDF + logistic regression on 29,937 held-out issues (80/20 split).
+- **The model finds bugs and features reliably but misses most questions.** Recall was 78% for bugs, 78% for feature requests and 17% for questions.
+- **The cause is class imbalance.** Questions make up only 9.4% of the 150,000 labelled issues; feature requests are 46.1% and bugs 44.6%.
+- **The model under-predicts questions on new data.** On 29,919 unlabelled test issues it labelled 5.7% as questions, compared with 9.4% in training.
+- **A larger model didn't fix it.** A BERT (`bert-base-uncased`) pilot on a 1,000-issue sample reached 69% accuracy with question recall of 14%. This points to rebalancing (class weights or resampling) as the next step.
 
-### INTRODUCTION
+![Distribution of issues by label](reports/figures/eda/distribution_of_data_points_amongst_output_labels.png)
 
-As the volume of data created by open-source platforms such as GitHub, is increasing. Data such as bugs, features, questions are important part of Github's user interface and engagement. This proposal aims to predict GitHub issues using the <b>GitHub Bug Prediction Dataset</b>, which contains the titles and body texts of issues classified as bugs, features, or inquiries. This dataset is available through MachineHack's hackathon platform OR at Kaggle : [Link to Github Bug Prediction Data](https://www.kaggle.com/datasets/anmolkumar/github-bugs-prediction/data). 
+## Data
 
-<b>Problem Statement:</b> This project addresses the need for classification of these issues, which is important for streamlining project management, improving response times, and increasing community engagement for any organization or group of contributors using **GITHUB**.
+The [GitHub Bugs Prediction dataset](https://www.kaggle.com/datasets/anmolkumar/github-bugs-prediction/data) from MachineHack/Kaggle, loaded into three MongoDB Atlas collections:
 
+| Collection | Documents | Fields |
+|---|---:|---|
+| `embold_train` | 150,000 | title, body, label (0 = bug, 1 = feature, 2 = question) |
+| `embold_test` | 30,000 | title, body |
+| `embold_train_extra` | 300,000 | title, body, label |
 
-<b> How it can help</b> : The need for the classification is because it helps developers in organizing work and addressing issues based on the type they are, allowing them to focus on critical bugs, create features as needed, and effectively respond to user concerns.
+Data-quality checks were written as MongoDB aggregation pipelines. They found 251 duplicate titles ("add unit tests" appears 15 times), no duplicate bodies and no nulls. Title length averages 45 characters, and body length averages 558.
 
+## Pipeline
 
-**The objectives of this project are:**
+1. **Exploration** (`notebooks/data_eda_using_mongodb_pyspark.ipynb`, `scripts/eda.py`): MongoDB queries feed PySpark, tested on Databricks and locally. It covers label distribution, word counts by label, word clouds, top n-grams and the most common terms per class.
+2. **Preprocessing** (`notebooks/data_preprocessing.ipynb`, `scripts/preprocessing.py`): merges title and body, then removes HTML, URLs, emoji, punctuation, `\r` noise and stop words. Text is tokenized, stemmed and lemmatized.
+3. **Training** (`notebooks/training_model.ipynb`, `scripts/modeling/train.py`): TF-IDF and bag-of-words features with logistic regression. The `naive_bayes/` and `random_forest/` folders hold alternative training scripts.
+4. **Prediction** (`scripts/modeling/predict.py`): loads the saved model and vectorizer from `models/` and writes `data/predictions_embold_test.csv`.
+5. **BERT pilot** (`bert_model.ipynb`): fine-tunes `bert-base-uncased` for 5 epochs on a 1,000-issue sample.
 
-1. **Efficient Text Preprocessing to understand the intent of the issue description:** Using Natural Language Processing (NLP) techniques to process the text data and understand intent of the issues description.
+## Results
 
-2. **Predict Issue Category :** Train and deploy a machine learning model that will be capable of predicting the category of GitHub issues based on given titles and descriptions.
+| Model | Evaluation set | Accuracy | Macro F1 |
+|---|---|---:|---:|
+| TF-IDF + logistic regression | 29,937 held-out issues | 72.6% | 0.59 |
+| BERT (`bert-base-uncased`), pilot | 200 issues from a 1,000-issue sample | 69.0% | 0.55 |
 
-3. **Improving Model Performance**: We will be exploring scalable solutions to streamline the trained model for optimal solution, which can be integrated and is resource-friendly. 
+Per-class results for logistic regression:
 
-**The final data product will include:**
+| Class | Precision | Recall | F1 | Support |
+|---|---:|---:|---:|---:|
+| Bug | 0.73 | 0.78 | 0.76 | 13,205 |
+| Feature | 0.73 | 0.78 | 0.76 | 13,910 |
+| Question | 0.56 | 0.17 | 0.27 | 2,822 |
 
-1. A data pipeline for preprocessing and managing the data.
-2. A classification model that predicts whether an issue is a bug, feature, or question.
-3. Performace Analysis to show models performance and key insights of predicted and trained data.
+<p>
+<img src="reports/figures/eda/common_terms_bug.png" width="49%" alt="Most common terms in bug reports">
+<img src="reports/figures/eda/wordcloud_bug.png" width="49%" alt="Word cloud for bug reports">
+</p>
 
-## Directory Structure
-
-The project directory is created using [Cookiecutter Data Science](https://cookiecutter-data-science.drivendata.org/) template as a guide.
-
-```
-adsc3910-project-group-2/ 
-    └── group2_env.yml # Environment Yml file for the project. 
-    └── .gitignore # Files and directories to ignore in Git. 
-    └── CODE_OF_CONDUCT.md # Guidelines for contributing to the project.  
-    └── README.md # This file. 
-    └── requirements.txt # List of Python dependencies for the project. 
-    └── TEAMWORK_CONTRACT.md # Document outlining team collaboration agreements. 
-    └── data/ # Directory for data files. 
-        ├── images/ # Screenshoots added to readme are saved here
-        ├── external/ # External datasets (e.g., from other sources).
-        ├── interim/ # Intermediate data files.
-        ├── processed/ # Processed data files. 
-            └── processed.csv # Final processed data output.
-        └── raw/ # Raw data files. 
-    └── docs/ # Documentation files for the project.
-        └── docs/ # Additional documentation files.
-            ├── getting-started.md # Getting started guide for users.
-    └── scripts/ # Main scripts for bug prediction functionalities.
-        ├── eda.py # Exploratory Data Analysis scripts.
-        ├── features.py # Feature engineering scripts.
-        ├── preprocessing.py # Data preprocessing functions.
-        ├── init.py # Package initialization file.
-        └── modeling/ # Directory for modeling scripts.
-            ├── predict.py # Script for making predictions.
-            ├── train.py # Script for training models. 
-            └── init.py # Package initialization file for modeling.
-    └── models/ # Directory for storing trained models.
-    └── notebooks/ # Jupyter notebooks for analysis and experimentation. 
-        ├── data_eda.ipynb # Notebook for exploratory data analysis on the dataset submitted for prior assignment.
-        ├── data_eda_using_mongodb_pyspark.ipynb # EDA using MongoDB and PySpark. 
-        ├── data_preprocessing.ipynb # Notebook for data preprocessing steps.
-        ├── training_model.ipynb # Notebook for Training Model steps.
-    └── reports/ # Reports generated for the project. 
-        ├── project_proposal.md # Project proposal document. 
-        ├── project_proposal.pdf # PDF version of the project proposal. 
-        └── figures/ # Directory for figures and plots used in reports. 
-            └── eda/ # All plots after running eda.py are stored here
-```
-
-
-## Getting Started
-##Cloning the Working Environment
-
-To get started with this project, please follow the following instructions in order to setup:
-
-**1. Clone the repo using git clone command on your terminal**
-
+## Repository structure
 
 ```
->> git clone https://github.com/yourusername/adsc3910-project-group-2.git
->> cd adsc3910-project-group-2/
+├── notebooks/
+│   ├── data_eda.ipynb                         # first look at the dataset and schema
+│   ├── data_eda_using_mongodb_pyspark.ipynb   # MongoDB + PySpark EDA
+│   ├── data_preprocessing.ipynb               # text cleaning and lemmatization
+│   └── training_model.ipynb                   # TF-IDF + logistic regression
+├── scripts/
+│   ├── eda.py                                 # CLI version of the EDA notebook
+│   ├── preprocessing.py                       # CLI cleaning pipeline
+│   ├── nltk_data_dowloader.py                 # downloads NLTK resources
+│   └── modeling/
+│       ├── train.py, predict.py               # logistic regression (Typer / argparse CLIs)
+│       ├── naive_bayes/train.py
+│       └── random_forest/train.py
+├── models/                                    # saved models and vectorizers (.pkl)
+├── data/processed/, data/predictions_embold_test.csv
+├── reports/project_proposal.md, reports/figures/eda/
+├── bert_model.ipynb
+├── group2_env.yml, requirements.txt
+└── TEAMWORK_CONTRACT.md, CODE_OF_CONDUCT.md
 ```
 
-**2. Create and Activate the Conda Environment**
-
-We can set up the environment using the provided YAML file ```group2_env.yml```  
+## How to run
 
 ```bash
+git clone https://github.com/raunaqdev/GitHub-bug-prediction.git
+cd GitHub-bug-prediction
 conda env create -f group2_env.yml
 conda activate group2_env
+python scripts/nltk_data_dowloader.py
 ```
 
-**3. Run the NLTK Data Download Script**
-
-After activating the environment, run the ```scripts\nltk
-_data_downloader.py``` to download all NLTK data 
+The EDA and preprocessing scripts read from MongoDB. They need a JSON file holding `host`, `port`, `username` and `password` for your own Atlas cluster, with the data loaded into a `Group_2` database. `eda.py` takes the file path as an argument. `preprocessing.py` reads `credentials/credentials_mongodb.json`.
 
 ```bash
->> python "scripts\nltk_data_downloader.py"
+python scripts/eda.py credentials/credentials_mongodb.json --collection embold_train
+python scripts/preprocessing.py
+python scripts/modeling/train.py data/processed/processed.csv models
+python scripts/modeling/predict.py
 ```
 
+EDA plots are saved to `reports/figures/eda/`, and predictions to `data/predictions_embold_test.csv`.
 
-## Usage
+## Tools
 
-### 1. How to run Notebooks
+Python, MongoDB Atlas (PyMongo, aggregation pipelines), PySpark, Databricks, NLTK, scikit-learn, Hugging Face Transformers, PyTorch, matplotlib, seaborn, Plotly, Typer
 
-Browse to the ```notebooks\``` folder, there are in total three notebooks:
+## Team
 
-**A.** ```notebooks\data_eda_using_mongodb_pyspark.ipynb``` : This notebook demonstrates the meaningful application of MongoDB's query language for data analysis. We'll utilize various MongoDB operators to clean and transform data before it’s analyzed in PySpark. 
+Raunaq Dev, Shivani Tyagi and Himanshu Borse. See `TEAMWORK_CONTRACT.md` for how we split the work.
 
-We have tested this script on Databrick Pyspark and then on our local system using Jupyter notebook.
-
-
-**STEP 1 :** To test the notebook, go to ```notebooks\data_eda_using_mongodb_pyspark.ipynb``` using your code editing platforms like **pycharm** or **visual studio code** or **jupyter notebook**
-
-**STEP 2 :** Select the existing environment "group2_env" for kernel selection.
-
-**STEP 3 :** Run each cell to see the what are the functions doing!
-
----
-
-**B.** ```notebooks\data_preprocessing.ipynb``` : This notebook outlines the preprocessing steps necessary to clean and prepare the text data from our MongoDB collection for further analysis and modeling. We will focus on the 'body' field, addressing various forms of redundant data such as HTML tags, URLs, emojis, stopwords, and punctuations.
-
-**STEP 1 :** To test the notebook, go to ```notebooks\data_preprocessing.ipynb``` using your code editing platforms like **pycharm** or **visual studio code** or **jupyter notebook**
-
-**STEP 2 :** Select the existing environment "group2_env" as kernel selection. As we did for notebook mentioned in *A* point above.
-
-**STEP 3 :** Run each cell to see the what are the functions doing!
-
-Some of the observations are as follows, after cleaning and pre-processing steps:
-
----
-
-**C.** ```notebooks\data_eda.ipynb``` : This notebook outlines the very first assessment that was performed on data as a part of the very first assignment.
-
-**STEP 1 :** To test the notebook, go to ```notebooks\data_eda.ipynb``` using your code editing platforms like **pycharm** or **visual studio code** or **jupyter notebook**
-
-**STEP 2 :** Select the existing environment "group2_env" as kernel selection. As we did for notebook mentioned in *A* & *B* point above.
-
-**STEP 3 :** Run each cell to see the what are the functions doing!
-
-Some observations of the notebook includes basic structure and information about data features and some sample of the dataset.
-
-```
-Database Schema Description:
-=============================
-Title: The title of the GitHub bug, feature, or question.
-Body: The detailed description or content of the GitHub issue.
-Label: Represents various classes of labels associated with the GitHub issue.
-```
----
-
-### 2. How to run python scripts
-
-**A. EDA Script :**  ```scripts\eda.py``` is all about data analysis that was done in the notebook ```notebooks\data_eda_using_mongodb_pyspark.ipynb```.
-
-To run the eda via terminal, use the following code:
-
-
-```bash
->> python "scripts\eda.py" "credentials\guest_credentials_mongodb.json" --collection="embold_train"
-```
-
-**All the plots that are going to popup during the eda, will also be saved in ```reports\figures\eda\```.**
-
-At 7th point of eda output, a plot will pop up showing the ```"Distribution of Data Points Amongst Output Labels"``` 
-
-Note : *Please close the graph so that the eda code could proceed! Generating word cloud might take a while please wait till the pop-up.*
-
-Similarly at the rest of the functions, you could be getting plots and graphs pop-up.Please close them to proceed.
-
----
-
-**B. Pre-processing Script :**  ```scripts\preprocessing.py``` this script handles data preprocessing tasks that were IN ```notebooks\data_preprocessing.ipynb```. It automates data loading, cleaning, tokenization, stemming, lemmatization, and storage, making it ready for analysis or modeling.
-
-To run the preprocessing via terminal, use the following code:
-
-```bash
->> python "scripts\preprocessing.py" "credentials\guest_credentials_mongodb.json" --collection="embold_train"
-```
----
-
-**C. Training Script :**  ```scripts\modeling\train.py``` this script handles data preprocessing tasks that were IN ```notebooks\training_model.ipynb```. 
-
-To run the training file via terminal, use the following code:
-
-```bash
->> python "scripts/modeling/train.py" "data/processed/processed.csv" "models"
-```
-After the training script, there will be model file saved at ```models\logistic_regression_model.pkl``` & vector file as well at ```models\count_vectorizer.pkl```
-
----
-
-**D. Prediction Script:** ```scripts\modeling\predict.py```
-This script handles the prediction tasks that were originally in the notebooks\predict_model.ipynb.
-
-To run the prediction file via terminal, use the following code:
-
-```
->> python "scripts/modeling/predict.py" 
-```
-The output will be a predictions file saved at ```data/predictions_embold_test.csv```. This file will contain the predicted values for each entry in the test data.
-
-
-```bash
-(group2_env) C:\Users\shiva\Desktop\TRU\FALL 2024\ADSC 3910 Integrated Practice 2\GithubRepos\adsc3910-project-group-2>python "scripts\modeling\predict.py"
-Processed data already exists at data/processed/processed_embold_test.csv. Skipping preprocessing.
-Warning: Missing values found in 'lemmatized_text'. Dropping rows with missing values.
-Predictions saved to data/predictions_embold_test.csv
-
-(group2_env) C:\Users\shiva\Desktop\TRU\FALL 2024\ADSC 3910 Integrated Practice 2\GithubRepos\adsc3910-project-group-2>
-```
-
----
+Contact: [Raunaq (Ronny) Singh Dev](https://www.linkedin.com/in/ronnysinghdev) · [Portfolio](https://raunaqdev.github.io) · raunaq.dev19@gmail.com
